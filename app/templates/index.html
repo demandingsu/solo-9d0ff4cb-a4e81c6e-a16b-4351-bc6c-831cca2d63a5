@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>唱词对位台</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <h1>唱词对位台</h1>
+  <p class="hint">高低声部同一拍唱同一个字。每半拍一格；改谱只能把一音拆成两个同高音符，或合并相邻同高音符，总时长不变。</p>
+
+  <section class="card" id="setup">
+    <h2>1. 录入唱词与旋律</h2>
+    <label>唱词（每个非空白字符算一个字）
+      <textarea id="lyrics" rows="2" placeholder="茉莉花开的时节"></textarea>
+    </label>
+    <label>高声部 A（音高:格数，空格或逗号分隔）
+      <input id="voiceA" placeholder="C4:2 D4:2 E4:2 C4:2 G4:4 E4:4">
+    </label>
+    <label>低声部 B（须与高声部总格数相等）
+      <input id="voiceB" placeholder="C3:4 E3:4 G3:4 C3:4">
+    </label>
+    <div class="row">
+      <button id="btnCreate">录入并首次对位</button>
+      <button id="btnDemo" type="button">填入示例</button>
+      <button id="btnReset" type="button">清空</button>
+    </div>
+  </section>
+
+  <section class="card hidden" id="score">
+    <h2>2. 谱面与对位 <span class="muted" id="meta"></span></h2>
+    <div id="grid"></div>
+    <p class="hint">点击对位行中的字可锁定/解锁其起拍（🔒=已练熟，改谱后不许挪动）。■ 底色相同为同一音符，块内标注「序号 音高×格数」。</p>
+  </section>
+
+  <section class="card hidden" id="edit">
+    <h2>3. 改谱（自动重新对位）</h2>
+    <div class="row">
+      <label>声部
+        <select id="editVoice"><option value="A">高声部 A</option><option value="B">低声部 B</option></select>
+      </label>
+      <label>操作
+        <select id="editOp"><option value="split">拆分一音为两个同高音符</option><option value="merge">合并相邻同高音符</option></select>
+      </label>
+      <label>音符序号 <input id="editIndex" type="number" min="0" value="0"></label>
+      <label id="offsetWrap">拆分点（格） <input id="editOffset" type="number" min="1" value="1"></label>
+      <button id="btnEdit">改谱并重新对位</button>
+    </div>
+    <div id="result"></div>
+  </section>
+
+  <div id="toast" class="hidden"></div>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
