@@ -46,14 +46,23 @@ def parse_pitch(token: str) -> tuple[int, str]:
     return midi, f"{_SHARP_NAME[midi % 12]}{midi // 12 - 1}"
 
 
+class EditConflict(Exception):
+    """改谱请求基于过期谱面：目标音符已被拆分/合并、合并两音不再相邻等。
+
+    与 ParseError 区分：ParseError = 请求本身不合法（400）；
+    EditConflict = 请求在当前谱面上落不下去（409），调用方应展示当前谱面。
+    """
+
+
 @dataclass
 class Note:
     midi: int
     pitch: str  # 规范音高名，用于展示
     dur: int    # 时值（格）
+    nid: str = ""  # 稳定身份：拆分/合并产生的是新 ID，旧 ID 不会被复用
 
     def to_dict(self) -> dict:
-        return {"midi": self.midi, "pitch": self.pitch, "dur": self.dur}
+        return {"id": self.nid, "midi": self.midi, "pitch": self.pitch, "dur": self.dur}
 
 
 def parse_melody(text: str) -> list[Note]:
@@ -92,8 +101,33 @@ def shared_onsets(a: list[Note], b: list[Note]) -> list[int]:
 
 # ---------------------------------------------------------------- 改谱操作
 
-def split_note(notes: list[Note], index: int, offset: int) -> list[Note]:
-    """把第 index 个音符在 offset 格处拆成两个同高音符。总时长不变。"""
+def note_index(notes: list[Note], nid: str) -> int:
+    """按稳定 ID 找当前序号；找不到抛 EditConflict。"""
+    for i, n in enumerate(notes):
+        if n.nid == nid:
+            return i
+    raise EditConflict(f"目标音符 {nid} 在当前谱面上不存在——它可能已被拆分或合并，或作品已重新录入")
+
+
+def adjacent_pair_index(notes: list[Note], id_a: str, id_b: str) -> int:
+    """确认两个音符 ID 仍相邻（顺序不限），返回前者的当前序号；否则抛 EditConflict。"""
+    ia = note_index(notes, id_a)
+    ib = note_index(notes, id_b)
+    if abs(ia - ib) != 1:
+        raise EditConflict(
+            f"要合并的两个音符（{id_a}、{id_b}）在当前谱面上已不相邻，"
+            "中间的拆分/合并改变了音符排列，本次合并被拒绝"
+        )
+    return min(ia, ib)
+
+
+def split_note(
+    notes: list[Note], index: int, offset: int, new_ids: tuple[str, str] | None = None
+) -> list[Note]:
+    """把第 index 个音符在 offset 格处拆成两个同高音符。总时长不变。
+
+    拆出的两个音符都是新身份（new_ids），原音符 ID 随之失效。
+    """
     if not 0 <= index < len(notes):
         raise ParseError(f"音符序号越界: {index}（共 {len(notes)} 个音符）")
     n = notes[index]
@@ -101,19 +135,34 @@ def split_note(notes: list[Note], index: int, offset: int) -> list[Note]:
         raise ParseError(
             f"拆分点须在开音符后 1~{n.dur - 1} 格内（该音 {n.dur} 格），收到 {offset}"
         )
-    part = Note(n.midi, n.pitch, offset)
-    rest = Note(n.midi, n.pitch, n.dur - offset)
+    id1, id2 = new_ids if new_ids is not None else ("", "")
+    part = Note(n.midi, n.pitch, offset, id1)
+    rest = Note(n.midi, n.pitch, n.dur - offset, id2)
     return notes[:index] + [part, rest] + notes[index + 1:]
 
 
-def merge_notes(notes: list[Note], index: int) -> list[Note]:
-    """合并第 index 与 index+1 个音符，要求同高。总时长不变。"""
+def split_note_by_id(notes: list[Note], nid: str, offset: int, new_ids: tuple[str, str]) -> list[Note]:
+    """按稳定 ID 拆分；ID 不存在抛 EditConflict，拆分点非法仍抛 ParseError。"""
+    return split_note(notes, note_index(notes, nid), offset, new_ids)
+
+
+def merge_notes(notes: list[Note], index: int, new_id: str = "") -> list[Note]:
+    """合并第 index 与 index+1 个音符，要求同高。总时长不变。
+
+    合并出的音符是新身份（new_id），被并两音的 ID 随之失效。
+    """
     if not 0 <= index < len(notes) - 1:
         raise ParseError(f"无法合并: 序号 {index} 没有后继音符（共 {len(notes)} 个）")
     a, b = notes[index], notes[index + 1]
     if a.midi != b.midi:
         raise ParseError(f"只能合并相邻同高音符: 第{index}个为 {a.pitch}，第{index+1}个为 {b.pitch}")
-    return notes[:index] + [Note(a.midi, a.pitch, a.dur + b.dur)] + notes[index + 2:]
+    return notes[:index] + [Note(a.midi, a.pitch, a.dur + b.dur, new_id)] + notes[index + 2:]
+
+
+def merge_notes_by_id(notes: list[Note], id_a: str, id_b: str, new_id: str) -> list[Note]:
+    """按两个稳定 ID 合并；缺失/不相邻抛 EditConflict，不同高仍抛 ParseError。"""
+    index = adjacent_pair_index(notes, id_a, id_b)
+    return merge_notes(notes, index, new_id)
 
 
 # ---------------------------------------------------------------- 对位

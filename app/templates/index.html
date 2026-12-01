@@ -31,11 +31,12 @@
   <section class="card hidden" id="score">
     <h2>2. 谱面与对位 <span class="muted" id="meta"></span></h2>
     <div id="grid"></div>
-    <p class="hint">点击对位行中的字可锁定/解锁其起拍（🔒=已练熟，改谱后不许挪动）。■ 底色相同为同一音符，块内标注「序号 音高×格数」。</p>
+    <p class="hint">点击对位行中的字可锁定/解锁其起拍（🔒=已练熟，改谱后不许挪动）。■ 底色相同为同一音符，块内标注「序号 音高×格数」，小字是音符 ID；点击音符块可在下方第 3 节选中它。</p>
   </section>
 
   <section class="card hidden" id="edit">
     <h2>3. 改谱（自动重新对位）</h2>
+    <p class="hint">直接在上方谱面点选音符：拆分区选 1 个音；合并区依次点 2 个相邻同高音（再点一次可取消）。请求按音符 ID 提交——别的标签页改过谱、序号变了也不会认错音；若该音已被拆分/合并或作品已重新录入，服务端会拒绝并自动刷新为当前谱面。</p>
     <div class="row">
       <label>声部
         <select id="editVoice"><option value="A">高声部 A</option><option value="B">低声部 B</option></select>
@@ -43,10 +44,12 @@
       <label>操作
         <select id="editOp"><option value="split">拆分一音为两个同高音符</option><option value="merge">合并相邻同高音符</option></select>
       </label>
-      <label>音符序号 <input id="editIndex" type="number" min="0" value="0"></label>
       <label id="offsetWrap">拆分点（格） <input id="editOffset" type="number" min="1" value="1"></label>
       <button id="btnEdit">改谱并重新对位</button>
+      <button id="btnClearSel" type="button" class="subbtn">清除选择</button>
+      <button id="btnRefresh" type="button" class="subbtn">刷新为当前谱面</button>
     </div>
+    <p id="selInfo" class="hint"></p>
     <div id="result"></div>
   </section>
 

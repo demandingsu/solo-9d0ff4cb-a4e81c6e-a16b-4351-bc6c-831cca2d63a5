@@ -10,15 +10,20 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "app"))
 
 from core import (
+    EditConflict,
     ParseError,
     initial_alignment,
     merge_notes,
+    merge_notes_by_id,
+    note_index,
+    adjacent_pair_index,
     onset_set,
     parse_melody,
     parse_pitch,
     realign,
     shared_onsets,
     split_note,
+    split_note_by_id,
     total_grids,
 )
 
@@ -85,6 +90,62 @@ def test_merge_requires_same_pitch():
         merge_notes(ns, 1)   # C4 与 D4 不同高
     with pytest.raises(ParseError):
         merge_notes(ns, 2)   # 无后继
+
+
+# ---------------------------------------------------------------- 音符身份
+
+def _ids(notes):
+    return [n.nid for n in notes]
+
+
+def test_split_retires_old_id_and_mints_two_new():
+    ns = mel("C4:4 D4:4")
+    for i, n in enumerate(ns):
+        n.nid = f"n{i}"
+    out = split_note_by_id(ns, "n0", 2, ("s1", "s2"))
+    assert _ids(out) == ["s1", "s2", "n1"]
+    assert note_index(out, "s2") == 1
+    # 旧 ID 已失效：哪怕新音音高时值恰好相同，也找不到
+    with pytest.raises(EditConflict):
+        note_index(out, "n0")
+
+
+def test_merge_retires_both_ids_and_mints_one_new():
+    ns = mel("C4:2 C4:2 D4:4")
+    for i, n in enumerate(ns):
+        n.nid = f"n{i}"
+    out = merge_notes_by_id(ns, "n0", "n1", "m1")
+    assert _ids(out) == ["m1", "n2"]
+    with pytest.raises(EditConflict):
+        note_index(out, "n0")
+    with pytest.raises(EditConflict):
+        note_index(out, "n1")
+    # 顺序不限
+    out2 = merge_notes_by_id(ns, "n1", "n0", "m2")
+    assert _ids(out2) == ["m2", "n2"]
+
+
+def test_split_by_unknown_id_conflicts_but_bad_offset_is_parse_error():
+    ns = mel("C4:4")
+    ns[0].nid = "x"
+    with pytest.raises(EditConflict):
+        split_note_by_id(ns, "gone", 1, ("a", "b"))
+    with pytest.raises(ParseError):
+        split_note_by_id(ns, "x", 4, ("a", "b"))  # ID 有效但拆分点非法
+
+
+def test_merge_unknown_or_non_adjacent_ids_conflict():
+    ns = mel("C4:2 D4:2 E4:2")
+    for i, n in enumerate(ns):
+        n.nid = f"n{i}"
+    with pytest.raises(EditConflict):
+        merge_notes_by_id(ns, "n0", "ghost", "m")  # 目标已不存在
+    with pytest.raises(EditConflict):
+        merge_notes_by_id(ns, "n0", "n2", "m")     # 存在但不相邻
+    assert adjacent_pair_index(ns, "n1", "n2") == 1
+    # 不同高仍是请求本身非法 → ParseError（400），不是过期冲突（409）
+    with pytest.raises(ParseError):
+        merge_notes_by_id(ns, "n0", "n1", "m")
 
 
 # ---------------------------------------------------------------- 对位
